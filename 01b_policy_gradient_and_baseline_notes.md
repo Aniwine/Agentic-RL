@@ -25,6 +25,34 @@ $$
 J(\theta) = \mathbb{E}_{\tau \sim \pi_\theta}[R(\tau)]
 $$
 
+> **疑点批注 0：策略梯度最开始的目标为什么直接是 $R(\tau)$？它和初始状态价值函数 $\mathbb{E}_{s_0}[V^{\pi_\theta}(s_0)]$ 为什么等价？这里的 $R$ 和教材记号有什么区别？**
+>
+> **1. 为什么原始目标直接是 $R(\tau)$**
+>
+> * 监督学习（SFT）每步有标准标签，目标是最小化交叉熵；强化学习没有每步标准动作，环境只给奖励信号 $r_k$，评估整条轨迹好坏的直接指标就是累积总回报 $R(\tau) = \sum_{k=0}^{T-1} \gamma^k r_k$（$\gamma=1$ 时即 $\sum r_k$）。因此**“最大化期望总回报”本身就是 RL 最底层的原始定义**（例如 LLM 数学题里 $R(\tau) \in \{0, 1\}$，$J(\theta)$ 就是期望正确率）。
+> * $Q^{\pi_\theta}(s_t, a_t)$ 不是原始目标，而是对 $J(\theta) = \mathbb{E}[R(\tau)]$ 求梯度、消去过去奖励并取条件期望之后才推出来的中间量，不能倒置先后顺序。
+>
+> **2. 为什么与初始状态价值函数 $\mathbb{E}_{s_0}[V^{\pi_\theta}(s_0)]$ 等价（2 行证明）**
+>
+> 由状态价值函数定义 $V^{\pi_\theta}(s) := \mathbb{E}_{\tau \sim \pi_\theta}[G_0 \mid s_0 = s]$（其中 $G_0 \equiv R(\tau)$ 为第 $0$ 步起算的总回报），对 $J(\theta)$ 按初始状态 $s_0$ 做一次全期望拆分：
+>
+> $$
+> J(\theta) = \mathbb{E}_{\tau \sim \pi_\theta}[G_0] = \mathbb{E}_{s_0 \sim P(s_0)}\Big[\underbrace{\mathbb{E}_{\tau \sim \pi_\theta}[G_0 \mid s_0]}_{=\; V^{\pi_\theta}(s_0)}\Big] = \mathbb{E}_{s_0 \sim P(s_0)}\big[V^{\pi_\theta}(s_0)\big]
+> $$
+>
+> * 若 $s_0$ 固定唯一，直接退化为 $J(\theta) = V^{\pi_\theta}(s_0)$；
+> * 在 LLM 中，$s_0$ 是从数据集采样的 prompt $x \sim \mathcal{D}$，$V^{\pi_\theta}(x)$ 是模型在题目 $x$ 上的期望得分，$J(\theta) = \mathbb{E}_{x \sim \mathcal{D}}[V^{\pi_\theta}(x)]$ 就是整个题库的平均期望得分。
+>
+> **3. 符号对照：Sutton & Barto 教材 vs 策略梯度论文 / 本笔记**
+>
+> | 物理含义 | Sutton & Barto 教材 | 策略梯度论文 / LLM RL（本笔记） |
+> |---|---|---|
+> | 单步奖励（随机变量 / 具体值） | $R_{t+1}$ / $r$ | 统一记作 $r_t$ |
+> | 从第 $t$ 步起的未来回报 | $G_t = \sum_{k=t}^{T-1} \gamma^{k-t} R_{k+1}$ | $G_t = \sum_{k=t}^{T-1} \gamma^{k-t} r_k$ |
+> | **整条轨迹的总回报（即 $G_0$）** | $G_0$ | **$R(\tau)$**（带轨迹参数 $\tau$） |
+>
+> 因此本笔记里的 $R(\tau)$ 对应的正是教材里的 $G_0$，不是单步奖励。
+
 整条轨迹的发生概率由初始状态分布、策略动作概率和环境状态转移概率连乘构成：
 
 $$
@@ -313,19 +341,94 @@ $$
 **为什么工程代码和论文都用“对** $T$ **步求和”而不是** $s \sim d^{\pi_\theta}$**？**
 因为工程上无法直接凭空从 $d^{\pi_\theta}(s)$ 采样单个状态 $s$，唯一能逼近 $s \sim d^{\pi_\theta}$ 的方式就是让策略跑完一条轨迹 $\tau$，把轨迹经过的所有 $T$ 步（LLM 中即生成的 $T$ 个 token）全部算一遍梯度并加总。
 
-> **疑点批注 1：**$Q^{\pi_\theta}(s, a)$ **和带下标的** $Q^{\pi_\theta}(s_t, a_t)$ **是什么关系？带不带** $t$ **取决于什么？**
+> **疑点批注 1：第 3 节第 1 步 $\to$ 第 2 步中，为什么 $(s_t, a_t)$ 变成了 $(s, a)$？**
 >
-> 两者是**完全同一个函数** $Q^{\pi_\theta}(\cdot, \cdot)$。写 $s_t, a_t$ 只是把第 $t$ 步采样到的具体随机变量代入该函数；展开期望成求和 $\sum_s \sum_a$ 时，$s, a$ 只是遍历状态和动作空间的哑变量，所以不带下标 $t$。无论在哪一步采样，表达的都是“从当前 $(s, a)$ 出发未来能拿到的期望回报”。
+> 这不是随手改记号，而是**离散随机变量期望的严格定义**本身做的形式转换：
 >
-> **精确边界条件**：
+> 1. **期望定义（随机变量名 $X \to$ 遍历空间的求和哑变量 $x$）**：
+>    设离散随机变量 $X : \Omega \to \mathcal{X}$（函数记号含义：输入样本空间 $\Omega$ 中的一条轨迹 $\tau$，输出落在取值空间 $\mathcal{X}$ 中的值；具体映射规则写作 $\tau \mapsto s_t(\tau)$），确定性函数 $h : \mathcal{X} \to \mathbb{R}$，则：
 >
-> * 上述结论成立的前提是**平稳 MDP**（环境规则不随时间变化且无硬性步数截断）。
-> * **例外（有限期截断 Finite-Horizon）**：如果任务强制在第 $T=10$ 步结束，且状态 $s$ 里**不包含当前步数信息**，那么第 1 步到达 $s$（还剩 9 步）和第 9 步到达 $s$（只剩 1 步）的未来价值不同，此时函数本身依赖时间步，严谨应记为 $Q_t^\pi(s, a)$（或把步数 $t$ 拼进状态 $s$ 以恢复平稳性）。
+>    $$
+>    \mathbb{E}_{X}\big[h(X)\big] := \sum_{x \in \mathcal{X}} P(X = x)\,h(x)
+>    $$
+>
+>    左边括号内是**随机变量名 $X$**（轨迹 $\tau$ 未固定，结果随机）；右边展开后引入遍历 $\mathcal{X}$ 的**求和哑变量 $x$**（被 $\sum_{x \in \mathcal{X}}$ 逐一固定为具体元素），从而将“随机变量 $h(X)$”转换为“具体点上的确定数值 $h(x)$”。
+> 2. **三步套用到第 3 节（固定时间步 $t$，令 $h(s, a) := Q^{\pi_\theta}(s, a)\,\nabla_\theta \log \pi_\theta(a \mid s)$）**：
+>    * 套用期望定义：$\mathbb{E}_{(s_t, a_t)}\big[h(s_t, a_t)\big] = \sum_{s \in \mathcal{S}}\sum_{a \in \mathcal{A}} P(s_t = s,\; a_t = a)\,h(s, a)$；
+>    * 条件概率分解（由平稳策略定义 $P(a_t = a \mid s_t = s) = \pi_\theta(a \mid s)$）：$P(s_t = s,\; a_t = a) = P(s_t = s)\,\pi_\theta(a \mid s)$；
+>    * 将与 $a$ 无关的 $P(s_t = s)$ 提到 $\sum_a$ 外面：$\sum_{s \in \mathcal{S}} P(s_t = s)\sum_{a \in \mathcal{A}} \pi_\theta(a \mid s)\,Q^{\pi_\theta}(s, a)\,\nabla_\theta \log \pi_\theta(a \mid s)$。
+> 3. **为什么求和哑变量写成 $s, a$ 而不带下标 $t$？**
+>    * **避免与随机变量重名**：在 $P(s_t = s)$ 中，等号左边是随机变量 $s_t$，右边是取值哑变量 $s$，重名会写出无意义的 $P(s_t = s_t)$；
+>    * **避免第 3 步交换求和顺序时的作用域冲突**：第 3 步要把 $\sum_{t=0}^{T-1}\sum_{s \in \mathcal{S}}$ 交换成 $\sum_{s \in \mathcal{S}}\sum_{t=0}^{T-1}$。若哑变量带 $t$（写成 $s_t$），提到外层后 $\sum_{s_t \in \mathcal{S}}\sum_{t=0}^{T-1}$ 会引用内层才定义的 $t$，语法非法。统一记为不含 $t$ 的 $(s, a)$ 后，整个内层 $\sum_a \pi_\theta(a \mid s)\,h(s, a)$ 完全不含 $t$，才能合法分离出 $\sum_{t=0}^{T-1} P(s_t = s)$。
+> 4. **实用判据**：判断一个符号在当前位置是随机变量还是具体遍历值，可以看它是否落在遍历其取值空间的求和号（$\sum_{s \in \mathcal{S}}$）作用域内；但要注意，第 1 步到第 2 步不仅是给哑变量起名，而是通过按定义展开期望把随机变量转换成了具体点上的确定值。
+>
+> **精确边界条件（函数本身是否依赖 $t$）**：
+>
+> * 上述展开里 $Q^{\pi_\theta}(\cdot, \cdot)$ 不带下标 $t$，成立的前提是**平稳 MDP**（环境规则不随时间变化且无硬性步数截断）。
+> * **例外（有限期截断 Finite-Horizon）**：如果任务强制在第 $T=10$ 步结束，且状态 $s$ 里**不包含当前步数信息**，那么第 1 步到达 $s$（还剩 9 步）和第 9 步到达 $s$（只剩 1 步）的未来价值不同，此时函数规则本身依赖时间步，严谨应记为 $Q_t^\pi(s, a)$（或把步数 $t$ 拼进状态 $s$ 以恢复平稳性）。
 > * **LLM 天然满足平稳性**：LLM 的状态 $s_t$ 是完整上下文 token 序列，序列长度本身就隐含了时间步 $t$，不同步不会撞到同一个状态。
 
 > **疑点批注 2：为什么期望下标变成了** $s \sim d^{\pi_\theta}$**？**$d^{\pi_\theta}(s)$ **是每个时间步的归一化分布吗？**
 >
 > 不是单个时间步的分布，而是**把所有时间步的状态分布** $P(s_t = s)$ **加总得到期望访问次数** $\eta(s)$ **后，再除以总访问次数** $Z$ **归一化出来的整条轨迹状态访问分布**。正是因为把 $\sum_t P(s_t=s)$ 合并并归一化成了 $d^{\pi_\theta}(s)$，外层才自然改写成 $\mathbb{E}_{s \sim d^{\pi_\theta}}[\cdot]$。
+
+> **疑点批注 3：上面那句“跑完一条轨迹把 $T$ 步全部算一遍梯度并加总”在讲什么，怎么又提到梯度了？**
+>
+> 第 3 节整一节等号左边算的始终是**策略梯度 $\nabla_\theta J(\theta)$**，只是把它写成了两种等价形式：
+>
+> * **形式 A（轨迹求和，$\mathbb{E}_{\tau \sim \pi_\theta}[\sum_{t=0}^{T-1} \cdots]$）**：工程实现用。
+> * **形式 B（状态访问分布，$Z \cdot \mathbb{E}_{s \sim d^{\pi_\theta},\; a \sim \pi_\theta}[\cdots]$）**：理论分析 / 教科书定理用。
+>
+> 实际训练无法精确算期望，必须靠采样估计梯度 $\nabla_\theta J(\theta)$：如果照形式 B 写代码，手里没有 $d^{\pi_\theta}(s)$ 的显式概率表（LLM 中可能前缀是指数级的，且策略更新后 $d^{\pi_\theta}$ 随即改变），无法凭空调用 `sample_from_d()` 抽单个状态；工程上唯一的办法是按形式 A 让 $\pi_\theta$ 跑完完整轨迹 $\tau$（其经过的状态频率天然服从 $d^{\pi_\theta}$），把所有 $T$ 个生成 token 的 `-advantage * logprob` 加总成标量 `loss`，调一次 `loss.backward()` 算出 $\sum_{t=0}^{T-1} A_t \nabla_\theta \log \pi_\theta(a_t \mid s_t)$。
+
+> **疑点批注 4：轨迹长度 $T$ 随机时，为什么 $Z = \sum_s \eta(s) = \mathbb{E}[T]$？状态访问分布 $d^{\pi_\theta}(s)$ 的物理意义是什么？**
+>
+> **1. 为什么 $Z = \mathbb{E}[T]$（两种等价证明）**
+>
+> * **计数视角（最直接）**：记单条轨迹访问状态 $s$ 的次数为 $N(s)$。每走一步必访问一个状态，故 $\sum_s N(s) = T$；两边取期望立刻得 $Z = \sum_s \eta(s) = \sum_s \mathbb{E}[N(s)] = \mathbb{E}[\sum_s N(s)] = \mathbb{E}[T]$。
+> * **尾概率求和推导（指示随机变量视角）**：当 $T$ 随机时，第 $t$ 步轨迹可能已结束（$t \ge T$）或仍在运行（$t < T$），于是 $\eta(s) = \sum_{t=0}^{\infty} P(s_t = s,\; t < T)$。对所有非终止状态 $s$ 求和并交换顺序（各项非负）：
+>
+>   $$
+>   Z = \sum_s \eta(s) = \sum_{t=0}^{\infty} \underbrace{\sum_s P(s_t = s,\; t < T)}_{=\; P(t < T)} = \sum_{t=0}^{\infty} P(t < T)
+>   $$
+>
+>   引入**指示随机变量** $\mathbf{1}[t < T]$（条件为真取 $1$，为假取 $0$；这里时间步 $t$ 是固定常数，轨迹长度 $T$ 是随机变量）。对任意非负整数 $T$，满足 $t < T$ 的非负整数恰好是 $t = 0, \dots, T-1$ 共 $T$ 个，故恒有 $T = \sum_{t=0}^{\infty} \mathbf{1}[t < T]$。两边取期望，并利用 $\mathbb{E}[\mathbf{1}[t < T]] = P(t < T)$，得 $\mathbb{E}[T] = \sum_{t=0}^{\infty} P(t < T) = Z$。
+> * **为什么 $\mathbb{E}[\mathbf{1}[t < T]] = P(t < T)$（按期望定义展开）**：
+>   * 按指示变量自身的两个取值 $\{1, 0\}$ 展开：$P(t < T) \cdot 1 + (1 - P(t < T)) \cdot 0 = P(t < T)$；
+>   * 按底层随机变量 $T$ 的取值 $k$ 展开：$\sum_{k=0}^{\infty} P(T = k)\,\mathbf{1}[t < k] = \sum_{k > t} P(T = k) \cdot 1 + \sum_{k \le t} P(T = k) \cdot 0 = P(t < T)$。
+> * **数值验算**：设 $T \in \{1, 2, 3\}$，概率为 $0.4,\; 0.5,\; 0.1$，直接算 $\mathbb{E}[T] = 0.4\times 1 + 0.5\times 2 + 0.1\times 3 = 1.7$。按尾概率展开：
+>   * $t = 0$：$P(0 < T) = 0.4 + 0.5 + 0.1 = 1.0$；
+>   * $t = 1$：$\mathbb{E}[\mathbf{1}[1 < T]] = 0.4\times 0 + 0.5\times 1 + 0.1\times 1 = 0.6$；
+>   * $t = 2$：$\mathbb{E}[\mathbf{1}[2 < T]] = 0.4\times 0 + 0.5\times 0 + 0.1\times 1 = 0.1$；
+>   * 三项相加：$1.0 + 0.6 + 0.1 = 1.7 = \mathbb{E}[T]$。
+>
+> **2. 状态访问分布 $d^{\pi_\theta}(s)$ 的物理意义**
+>
+> * **准确含义是时间占比**：$d^{\pi_\theta}(s) = \frac{\eta(s)}{\mathbb{E}[T]}$ 表示“在大量轨迹的所有时间步里随机抽一个时间步，落在状态 $s$ 的概率”（平均访问次数占总平均步数的比例）。
+> * **反例区分（不是“一条轨迹中至少出现过一次 $s$ 的概率”）**：设固定 $T = 2$，$P(s_0 = A) = 1$，第 1 步 $P(s_1 = A) = 0.5,\; P(s_1 = B) = 0.5$。则“轨迹中出现过 $A$ 的概率”为 $100\%$，但 $d^{\pi_\theta}(A) = \frac{1 + 0.5}{2} = 75\%$、$d^{\pi_\theta}(B) = 25\%$。
+> * **在策略梯度中的作用**：$d^{\pi_\theta}(s)$ 决定各状态在梯度更新里的权重；策略几乎走不到的状态（$d^{\pi_\theta}(s) \approx 0$）即使 $Q$ 很高，对当前策略梯度的贡献也几乎为 $0$。
+
+> **疑点批注 5：带折扣因子 $\gamma < 1$ 时，“轨迹求和每一步多乘 $\gamma^t$”发生在哪里？**
+>
+> 发生在第 2 节第 3 步 $\to$ 第 4 步之间——把按第 $0$ 步折现的剩余回报改写为以第 $t$ 步为起点的 $G_t$ 时**提取公因式 $\gamma^t$** 出来的：
+>
+> 1. 带折扣的总回报为 $R(\tau) = \sum_{k=0}^{\infty} \gamma^k r_k$；
+> 2. 经第 2 节第 1~3 步展开并用因果性消去过去项 $\sum_{k=0}^{t-1} \gamma^k r_k$，剩下：
+>
+>    $$
+>    \nabla_\theta J(\theta) = \sum_{t=0}^{\infty} \mathbb{E}_{\tau \sim \pi_\theta}\!\left[\left(\sum_{k=t}^{\infty} \gamma^k r_k\right) \nabla_\theta \log \pi_\theta(a_t \mid s_t)\right]
+>    $$
+>
+> 3. **提取 $\gamma^t$**：$G_t$ 的定义以第 $t$ 步为起点折现（$G_t := \sum_{k=t}^{\infty} \gamma^{k-t} r_k$，第 $t$ 步不打折），而括号里是以第 $0$ 步为起点折现（指数为 $k$），提出公因式 $\gamma^t$ 即对齐：
+>
+>    $$
+>    \sum_{k=t}^{\infty} \gamma^k r_k = \mathbf{\gamma^t} \sum_{k=t}^{\infty} \gamma^{k-t} r_k = \mathbf{\gamma^t \, G_t}
+>    $$
+>
+> 4. 经第 4 步全期望引入 $Q^{\pi_\theta}(s_t, a_t)$：$\nabla_\theta J(\theta) = \mathbb{E}_{\tau \sim \pi_\theta}\!\left[\sum_{t=0}^{\infty} \mathbf{\gamma^t}\, Q^{\pi_\theta}(s_t, a_t)\,\nabla_\theta \log \pi_\theta(a_t \mid s_t)\right]$。
+> 5. 接回第 3 节交换 $\sum_t$ 与 $\sum_s$，求和权重变为 $\sum_{t=0}^{\infty} \gamma^t P(s_t = s)$；由等比级数求和得归一化常数 $Z = \sum_s \sum_{t=0}^{\infty} \gamma^t P(s_t = s) = \sum_{t=0}^{\infty} \gamma^t \cdot 1 = \frac{1}{1-\gamma}$，除以 $Z$ 即乘 $(1-\gamma)$，得折扣状态访问分布 $d^{\pi_\theta}(s) = (1 - \gamma)\sum_{t=0}^{\infty} \gamma^t P(s_t = s)$。
+>
+> *(工程补充：LLM RL 通常取 $\gamma = 1$，故 $\gamma^t \equiv 1$；即便在 $\gamma < 1$ 的控制任务代码里，PPO/A2C 实现也常省略外层 $\gamma^t$，只在计算 $G_t$ / GAE 时保留 $\gamma$，避免后期时间步的梯度被过度衰减。)*
 
 ## 4. 从理论 $Q^{\pi_\theta}$ 到实际估计：REINFORCE、LLM 结果奖励与 Actor-Critic
 
@@ -349,6 +452,10 @@ $$
 > $$
 >
 > 因此在这种设定下，**每一步的蒙特卡洛回报** $G_t$ **恰好等于整条轨迹的终局奖励** $R(\tau)$。如果把整条回复 $x$ 整体看作单步 Bandit 动作，公式形式也完全重合。
+>
+> **划清“稀疏奖励”起作用的位置**：
+> * **第 2 节策略梯度定理推导完全没用到稀疏奖励**（稠密奖励与稀疏奖励均成立）；
+> * 稀疏结果奖励真正起作用就在**本节落地阶段**：① 让原本随时间步变化的 $G_t$ 退化为全序列共享的同一个标量 $R(\tau)$（这也是后续 GRPO 把同一个标量优势 $A_i$ 广播给整条回答所有 token 的数学依据）；② 中间步 $r_t = 0$ 使 Critic 的单步 TD 目标 $y_t = 0 + V_\phi(s_{t+1})$ 缺乏真实即时反馈、只能从最后一个 token 一步步自举往前传，效率低且显存翻倍，构成 GRPO 直接移除 Critic 的工程动机。
 
 ## 5. Baseline（基线）：为什么能降方差且严格无偏？
 
