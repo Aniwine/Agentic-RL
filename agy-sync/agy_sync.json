@@ -1,0 +1,25 @@
+{
+  "devices": {
+    "home": {
+      "os": "linux",
+      "hostname": "lc",
+      "home": "/home/luocheng",
+      "agy_home": "/home/luocheng/.gemini/antigravity",
+      "workspaces": {
+        "rl": "/media/luocheng/luocheng1/Agentic RL"
+      }
+    },
+    "work": {
+      "os": "windows",
+      "hostname": "DESKTOP-NN1FR3P",
+      "home": "C:\\Users\\25832",
+      "agy_home": "C:\\Users\\25832\\.gemini\\antigravity",
+      "workspaces": {
+        "rl": "E:\\Agentic RL"
+      }
+    }
+  },
+  "conversations": [
+    "67087481-21f3-4f55-b208-4af3d28bdff6"
+  ]
+}

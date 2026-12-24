@@ -1,0 +1,13 @@
+Command exited with code 0.
+
+Command output:
+3:## 1. 学习 Agentic RL 的最小强化学习前提
+25:## 2. 策略梯度定理的完整推导（轨迹视角）
+36:\pi_\theta(\tau) = P(s_0) \prod_{t=0}^{T-1} \pi_\theta(a_t \mid s_t) P(s_{t+1} \mid s_t, a_t)
+42:\nabla_\theta \log \pi_\theta(\tau) = \sum_{t=0}^{T-1} \nabla_\theta \log \pi_\theta(a_t \mid s_t)
+50:\nabla_\theta J(\theta) = \mathbb{E}_{\tau \sim \pi_\theta}\big[R(\tau)\nabla_\theta \log \pi_\theta(\tau)\big] = \mathbb{E}_{\tau \sim \pi_\theta}\left[\left(\sum_{k=0}^{T-1} r_k\right)\left(\sum_{t=0}^{T-1} \nabla_\theta \log \pi_\theta(a_t \mid s_t)\right)\right]
+94:> **疑点批注 2：**$\nabla_\theta \log \pi_\theta(\tau) = \sum_t \nabla_\theta \log \pi_\theta(a_t \mid s_t)$ **到底是怎么和** $Q^{\pi_\theta}(s_t, a_t)$ **联系起来的？**
+98:## 3. 策略梯度定理的两种等价写法：轨迹求和 vs 状态访问分布
+163:## 4. 从理论 $Q^{\pi_\theta}$ 到实际估计：REINFORCE、LLM 结果奖励与 Actor-Critic
+191:## 5. Baseline（基线）：为什么能降方差且严格无偏？
+240:## 6. Actor-Critic（A2C）算法流程、优势函数与 TD 误差内涵

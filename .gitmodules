@@ -1,0 +1,3 @@
+[submodule "agentic-rl-lab"]
+	path = agentic-rl-lab
+	url = https://github.com/datawhalechina/agentic-rl-lab.git

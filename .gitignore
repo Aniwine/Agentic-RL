@@ -1,0 +1,31 @@
+# 编辑器 / IDE 配置
+.vscode/
+*.code-workspace
+.idea/
+.history/
+
+# Python 虚拟环境与缓存
+.venv/
+venv/
+env/
+ENV/
+.conda/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ipynb_checkpoints/
+
+# Node
+node_modules/
+
+# 系统文件
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# agy-sync: SQLite 运行时临时文件不入库
+agy-sync/conversations/**/*.lock
+agy-sync/conversations/**/*.db-shm
+agy-sync/conversations/**/*.db-journal
+agy-sync/conversations/.*.tmp/
