@@ -9,13 +9,22 @@
         "rl": "/media/luocheng/luocheng1/Agentic RL"
       }
     },
-    "work": {
+    "home-win": {
       "os": "windows",
       "hostname": "DESKTOP-NN1FR3P",
       "home": "C:\\Users\\25832",
       "agy_home": "C:\\Users\\25832\\.gemini\\antigravity",
       "workspaces": {
         "rl": "E:\\Agentic RL"
+      }
+    },
+    "work": {
+      "os": "windows",
+      "hostname": "DESKTOP-8SQLMAN",
+      "home": "C:\\Users\\Administrator",
+      "agy_home": "C:\\Users\\Administrator\\.gemini\\antigravity",
+      "workspaces": {
+        "rl": "D:\\project\\Agentic-RL"
       }
     }
   },

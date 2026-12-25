@@ -15,13 +15,21 @@ description: 多设备路径映射。会话会在多台电脑之间迁移，历�
 | `AGY_HOME` | `/home/luocheng/.gemini/antigravity` |
 | `WS:rl` | `/media/luocheng/luocheng1/Agentic RL` |
 
-### 设备 `work` — OS: **windows**
+### 设备 `home-win` — OS: **windows**
 
 | 逻辑名 | 路径 |
 |---|---|
 | `HOME` | `C:\Users\25832` |
 | `AGY_HOME` | `C:\Users\25832\.gemini\antigravity` |
 | `WS:rl` | `E:\Agentic RL` |
+
+### 设备 `work` — OS: **windows**
+
+| 逻辑名 | 路径 |
+|---|---|
+| `HOME` | `C:\Users\Administrator` |
+| `AGY_HOME` | `C:\Users\Administrator\.gemini\antigravity` |
+| `WS:rl` | `D:\project\Agentic-RL` |
 
 ## 规则
 1. 历史对话、产物(artifacts)、笔记中若出现**其它设备**的路径，只把它当作同一位置的另一种写法，按上表换算成当前设备路径再访问；不要因为“路径不存在”就判定文件丢失。

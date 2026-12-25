@@ -276,14 +276,19 @@ def _uri_to_norm_path(uri: str) -> str:
     return "/" + body.lstrip("/").rstrip("/")
 
 
-def _map_workspace_uri(uri: str, cfg: dict, target_dev: dict, vscode_colon: bool) -> str | None:
+def _map_workspace_uri(
+    uri: str, cfg: dict, target_dev: dict, vscode_colon: bool, manifest: dict | None = None
+) -> str | None:
     if not uri.startswith("file:///"):
         return None
     norm = _uri_to_norm_path(uri)
     target_ws = target_dev.get("workspaces", {})
-    # 匹配任一已登记设备上的工作区路径（取最长前缀）
+    # 匹配任一已登记设备或 manifest 中记录的源设备工作区路径（取最长前缀）
+    sources = list(cfg.get("devices", {}).values())
+    if manifest and manifest.get("workspaces"):
+        sources.append({"os": manifest.get("os"), "workspaces": manifest["workspaces"]})
     best: tuple[int, str, str] | None = None
-    for d in cfg.get("devices", {}).values():
+    for d in sources:
         ignore = d.get("os") == "windows"
         for alias, p in d.get("workspaces", {}).items():
             if alias not in target_ws:
@@ -300,7 +305,9 @@ def _map_workspace_uri(uri: str, cfg: dict, target_dev: dict, vscode_colon: bool
     return base + quote(tail, safe="/")
 
 
-def rewrite_db_workspace_uris(db_path: Path, cfg: dict, target_dev: dict) -> int:
+def rewrite_db_workspace_uris(
+    db_path: Path, cfg: dict, target_dev: dict, manifest: dict | None = None
+) -> int:
     """将 SQLite 会话库 trajectory_metadata_blob 中的工作区 URI 改写为本机路径，
     消除迁移后 'This conversation is in a different workspace.' 提示。返回改写字段数。"""
     if not db_path.is_file():
@@ -332,7 +339,9 @@ def rewrite_db_workspace_uris(db_path: Path, cfg: dict, target_dev: dict) -> int
                                 u = sval.decode("utf-8")  # type: ignore[union-attr]
                             except UnicodeDecodeError:
                                 u = ""
-                            mapped = _map_workspace_uri(u, cfg, target_dev, vscode_colon=("%3a" in u.lower()))
+                            mapped = _map_workspace_uri(
+                                u, cfg, target_dev, vscode_colon=("%3a" in u.lower()), manifest=manifest
+                            )
                             if mapped and mapped != u:
                                 new_sub.append((sfn, swt, mapped.encode("utf-8")))
                                 sub_changed = True
@@ -348,7 +357,9 @@ def rewrite_db_workspace_uris(db_path: Path, cfg: dict, target_dev: dict) -> int
                         u = val.decode("utf-8")  # type: ignore[union-attr]
                     except UnicodeDecodeError:
                         u = ""
-                    mapped = _map_workspace_uri(u, cfg, target_dev, vscode_colon=(target_dev.get("os") == "windows"))
+                    mapped = _map_workspace_uri(
+                        u, cfg, target_dev, vscode_colon=(target_dev.get("os") == "windows"), manifest=manifest
+                    )
                     if mapped and mapped != u:
                         new_top.append((fn, wt, mapped.encode("utf-8")))
                         row_changed = True
@@ -508,9 +519,29 @@ def save_state(home: Path, st: dict) -> None:
 def cmd_init(a) -> None:
     cfg = json.loads(CONFIG.read_text(encoding="utf-8")) if CONFIG.exists() else {"devices": {}}
     name = a.name or socket.gethostname()
-    dev = cfg["devices"].get(name, {})
-    dev.update(os=this_os(), hostname=socket.gethostname(),
-               home=str(Path.home()), agy_home=a.agy_home or dev.get("agy_home") or detect_agy_home())
+    old_dev = cfg["devices"].get(name)
+    cur_os = this_os()
+    cur_host = socket.gethostname()
+    cur_home = str(Path.home())
+    same_machine = bool(
+        old_dev
+        and old_dev.get("os") == cur_os
+        and old_dev.get("hostname", "").lower() == cur_host.lower()
+        and (
+            old_dev.get("home", "").lower() == cur_home.lower()
+            if cur_os == "windows"
+            else old_dev.get("home") == cur_home
+        )
+    )
+    if old_dev and not same_machine:
+        print(f"提示: 设备名 '{name}' 原登记于 {old_dev.get('hostname')} ({old_dev.get('home')})，"
+              f"现重新绑定到本机 {cur_host} ({cur_home})，已重置旧机路径。")
+    dev = dict(old_dev) if same_machine else {}
+    prev_agy = dev.get("agy_home") if same_machine else None
+    if prev_agy and not Path(prev_agy).expanduser().is_dir():
+        prev_agy = None
+    dev.update(os=cur_os, hostname=cur_host, home=cur_home,
+               agy_home=a.agy_home or prev_agy or detect_agy_home())
     ws = dev.setdefault("workspaces", {})
     for item in a.ws or []:
         alias, _, path = item.partition("=")
@@ -521,6 +552,11 @@ def cmd_init(a) -> None:
     save_cfg(cfg)
     print(f"已登记设备 '{name}' ({dev['os']}):")
     print(json.dumps(dev, ensure_ascii=False, indent=2))
+    if not Path(dev["agy_home"]).expanduser().is_dir():
+        print(f"⚠ 警告: agy_home 目录不存在: {dev['agy_home']}，请确认或用 --agy-home 指定。")
+    for alias, p in ws.items():
+        if not Path(p).is_dir():
+            print(f"⚠ 警告: 工作区 '{alias}' 路径不存在: {p}")
     print("\n在另一台电脑上也运行一次 init，两边的 --ws 别名必须相同(指向各自机器上的同一项目)。")
 
 
@@ -560,6 +596,13 @@ def cmd_doctor(a) -> None:
     name, dev = current_device(cfg)
     home = agy_home(dev)
     print(f"当前设备     : {name} ({dev['os']})")
+    cur_host, cur_home = socket.gethostname(), str(Path.home())
+    if dev.get("hostname", "").lower() != cur_host.lower():
+        print(f"⚠ hostname 不一致: 配置={dev.get('hostname')} vs 本机={cur_host}")
+    if dev.get("home") and (
+        dev["home"].lower() != cur_home.lower() if this_os() == "windows" else dev["home"] != cur_home
+    ):
+        print(f"⚠ 用户主目录不一致: 配置={dev['home']} vs 本机={cur_home}，请重新 init")
     print(f"同步目录     : {HERE}")
     print(f"agy_home     : {home}  {'✓' if home.is_dir() else '✗ 不存在'}")
     for sub in ("conversations", "brain"):
@@ -684,6 +727,7 @@ def cmd_export(a) -> None:
         hist = ([{"device": name, "os": dev["os"], "exported_at": now, "sha": sha}] + hist)[:HISTORY_MAX]
         (tmp / "manifest.json").write_text(json.dumps({
             "id": cid, "device": name, "os": dev["os"], "sha": sha, "title": title_of(home, cid),
+            "workspaces": dev.get("workspaces", {}),
             "exported_at": now, "history": hist,
         }, ensure_ascii=False, indent=2), encoding="utf-8")
         shutil.rmtree(dest, ignore_errors=True)
@@ -698,6 +742,14 @@ def cmd_import(a) -> None:
     cfg = load_cfg()
     name, dev = current_device(cfg)
     home = agy_home(dev)
+    if not home.is_dir():
+        sys.exit(f"✗ 本机 agy_home 不存在: {home}\n"
+                 f"  请检查 agy_sync.json 中的设备配置，重新运行 `python agy_sync.py init` 或用 `--agy-home` 指定正确目录。")
+    cur_home = Path.home().resolve()
+    try:
+        home.resolve().relative_to(cur_home)
+    except ValueError:
+        print(f"⚠ 警告: agy_home ({home}) 不在当前用户目录 ({cur_home}) 下，请确认配置正确。")
     if app_running() and not a.ignore_running:
         sys.exit("✗ Antigravity 正在运行。请完全退出(含 VS Code 里的扩展宿主窗口)后再导入；"
                  "若确认无影响可加 --ignore-running。")
@@ -745,7 +797,7 @@ def cmd_import(a) -> None:
                 out.write_bytes(raw)
         rewritten = 0
         try:
-            rewritten = rewrite_db_workspace_uris(home / "conversations" / f"{cid}.db", cfg, dev)
+            rewritten = rewrite_db_workspace_uris(home / "conversations" / f"{cid}.db", cfg, dev, manifest=m)
         except Exception as e:
             print(f"  ⚠ 工作区元数据 URI 改写跳过({e})，会话仍可正常使用")
         st[cid] = {"sha": fingerprint(home, cid), "remote_sha": m["sha"], "at": time.time()}
