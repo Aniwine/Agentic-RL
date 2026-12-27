@@ -26,6 +26,15 @@
       "workspaces": {
         "rl": "D:\\project\\Agentic-RL"
       }
+    },
+    "personal_pc": {
+      "os": "windows",
+      "hostname": "DESKTOP-FUAB3IF",
+      "home": "C:\\Users\\luocheng",
+      "agy_home": "C:\\Users\\luocheng\\.gemini\\antigravity",
+      "workspaces": {
+        "rl": "F:\\Agentic RL"
+      }
     }
   },
   "conversations": [

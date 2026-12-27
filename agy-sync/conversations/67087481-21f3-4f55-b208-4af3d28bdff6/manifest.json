@@ -1,14 +1,26 @@
 {
   "id": "67087481-21f3-4f55-b208-4af3d28bdff6",
-  "device": "work",
+  "device": "personal_pc",
   "os": "windows",
-  "sha": "37fc5fad8b763bb1b62de16bc4fe895aaaf48c2898ca08d8eba2c2dc9a6f3348",
+  "sha": "8142c7eb067ae57a858167b2889c771b87f29546afd35c5a467f08e316bb63a9",
   "title": "以下是去掉环境折腾插曲后的主线迁移摘要，直接复制给 Antigravity 即可无缝续接： 1. 任",
   "workspaces": {
-    "rl": "D:\\project\\Agentic-RL"
+    "rl": "F:\\Agentic RL"
   },
-  "exported_at": "2026-12-25 18:31:42",
+  "exported_at": "2026-12-27 20:39:16",
   "history": [
+    {
+      "device": "personal_pc",
+      "os": "windows",
+      "exported_at": "2026-12-27 20:39:16",
+      "sha": "8142c7eb067ae57a858167b2889c771b87f29546afd35c5a467f08e316bb63a9"
+    },
+    {
+      "device": "personal_pc",
+      "os": "windows",
+      "exported_at": "2026-12-27 20:39:02",
+      "sha": "8142c7eb067ae57a858167b2889c771b87f29546afd35c5a467f08e316bb63a9"
+    },
     {
       "device": "work",
       "os": "windows",
